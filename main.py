@@ -56,18 +56,27 @@ def erro_de_banco(request: Request, exc: MySQLError):
     )
 
 
-def representar_tutor(tutor):
-    data_nasc = tutor["data_nascimento"]
-    if isinstance(data_nasc, date):
-        data_nasc = data_nasc.isoformat()
+def formatar_data_nascimento(valor):
+    if valor is None or valor == "":
+        return None
+    if isinstance(valor, date):
+        return valor.isoformat()
+    if isinstance(valor, str):
+        try:
+            return date.fromisoformat(valor).isoformat()
+        except ValueError:
+            return valor
+    return valor
 
+
+def representar_tutor(tutor):
     return {
         "id": tutor["id"],
         "nome": tutor["nome"],
         "telefone": tutor["telefone"],
         "cpf_cnpj": tutor["cpf_cnpj"],
         "email": tutor["email"],
-        "data_nascimento": data_nasc,
+        "data_nascimento": formatar_data_nascimento(tutor["data_nascimento"]),
         "endereco": {
             "rua": tutor["rua"],
             "numero": tutor["numero"],
@@ -127,7 +136,7 @@ def consultar_tutor(tutor_id: int = Path(gt=0)):
 @app.post("/tutores", status_code=201)
 def criar_tutor(tutor: TutorIn):
     end = tutor.endereco or EnderecoIn()
-    data_nasc = tutor.data_nascimento or tutor.data or None
+    data_nasc = formatar_data_nascimento(tutor.data_nascimento or tutor.data)
 
     sql = """
         INSERT INTO tutores (
@@ -207,6 +216,10 @@ def criar_pet(pet: PetIn):
     id_tutor = pet.tutor_id if pet.tutor_id is not None else pet.tutorId
     if not id_tutor:
         raise HTTPException(status_code=400, detail="tutor_id é obrigatório")
+
+    tutores = executar_sql("SELECT id FROM tutores WHERE id = %s", (id_tutor,))
+    if not tutores:
+        raise HTTPException(status_code=404, detail="Tutor não encontrado")
 
     sql = "INSERT INTO pets (nome, especie, tutor_id) VALUES (%s, %s, %s)"
     parametros = (pet.nome, pet.especie, id_tutor)
